@@ -10,6 +10,7 @@
 - `.cursor/rules/`：可移植的 Cursor Agent 規則，不含個人權限設定或自動核准設定。
 - `skills/`：由自建工作流程改編的技能範本；不複製平台或第三方技能套件。
 - 技能清單與未公開內容的分類見 [`skills/README.md`](skills/README.md)。
+- `projects/g2-free-translate/`：Even G2 全免費半雙工即時翻譯（本機 Whisper + Even Hub）。
 
 ## 使用提醒
 

@@ -1,0 +1,9 @@
+faster-whisper>=1.1.0,<2
+websockets>=12,<18
+numpy>=1.26,<3
+pytest>=8,<9
+
+# Optional Traditional Chinese / multilingual MT (personal / non-commercial if using NLLB)
+# transformers>=4.40
+# torch>=2.1
+# sentencepiece>=0.2
