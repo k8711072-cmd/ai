@@ -1,0 +1,30 @@
+G2 免費翻譯 — 你只要做這 4 步
+================================
+
+我（AI）沒辦法直接按你的電腦鍵盤，所以做成「複製貼上」：
+
+【步驟 A】打開 Windows 的 PowerShell
+  開始選單搜尋 PowerShell → 開啟
+
+【步驟 B】整段複製貼上下面這行，按 Enter
+（會自動下載到桌面並安裝）
+
+  irm https://raw.githubusercontent.com/k8711072-cmd/ai/cursor/g2-free-translate-52f1/projects/g2-free-translate/windows/setup.ps1 | iex
+
+若上面失敗，改貼：
+
+  Set-ExecutionPolicy -Scope Process Bypass -Force; Invoke-WebRequest https://raw.githubusercontent.com/k8711072-cmd/ai/cursor/g2-free-translate-52f1/projects/g2-free-translate/windows/setup.ps1 -OutFile $env:TEMP\g2setup.ps1; powershell -File $env:TEMP\g2setup.ps1
+
+【步驟 C】安裝完成後，到桌面資料夾 g2-free-translate
+  1. 雙擊「1-啟動翻譯伺服器.bat」（黑窗不要關）
+  2. 雙擊「2-啟動眼鏡App.bat」
+
+【步驟 D】手機
+  1. Even App 開發者模式 → 掃 QR
+  2. 設定填 ws://電腦IP:8765（黑窗會顯示 IP）
+  3. 點一次「解鎖手機播音」
+  4. 短按鏡腳 = 聽／說切換
+
+需要先有：
+  - Python：https://www.python.org/downloads/ （安裝時勾選 Add to PATH）
+  - Node.js LTS：https://nodejs.org/
