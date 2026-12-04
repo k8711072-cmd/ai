@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>G2 Free Translate</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        background: #111;
+        color: #eee;
+      }
+      label {
+        display: block;
+        margin: 12px 0 4px;
+        font-size: 14px;
+        opacity: 0.85;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid #444;
+        background: #1a1a1a;
+        color: #fff;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 16px;
+        background: #fef991;
+        color: #111;
+        border: none;
+        font-weight: 600;
+      }
+      #status {
+        margin-top: 16px;
+        white-space: pre-wrap;
+        line-height: 1.4;
+      }
+      .hint {
+        font-size: 12px;
+        opacity: 0.7;
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>G2 Free Translate</h1>
+    <p class="hint">全免費半雙工：Listen 看字幕／Speak 手機播音。請先解鎖一次音訊。</p>
+    <label for="serverUrl">本機伺服器 WebSocket</label>
+    <input id="serverUrl" placeholder="ws://192.168.x.x:8765" />
+    <label for="speakTarget">Speak 播出語言</label>
+    <select id="speakTarget">
+      <option value="en">English</option>
+      <option value="hi">Hindi</option>
+      <option value="vi">Vietnamese</option>
+      <option value="th">Thai</option>
+    </select>
+    <button id="saveBtn" type="button">儲存並重連</button>
+    <button id="unlockAudioBtn" type="button">解鎖手機播音</button>
+    <div id="status">啟動中…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
