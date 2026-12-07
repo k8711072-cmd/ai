@@ -75,40 +75,64 @@ async function api(path, { method = 'GET', body } = {}) {
   return data
 }
 
-/** Match LINE by network/bridge/id fields only — never full-JSON substring. */
-function looksLikeLine(account) {
-  if (!account || typeof account !== 'object') return false
-  const fields = [
-    account.network,
-    account.networkID,
-    account.networkId,
-    account.networkName,
-    account.bridge,
-    account.bridgeID,
-    account.bridgeId,
-    account.bridgeType,
-    account.type,
-    account.protocol,
-    account.id,
-    account.accountID,
-    account.accountId,
-  ]
-  return fields.some((v) => {
-    if (v == null) return false
-    const s = String(v).toLowerCase()
-    if (s === 'line' || s === 'sh-line') return true
-    if (s.startsWith('line:') || s.startsWith('line_') || s.startsWith('line-')) return true
-    if (s.includes('bridgev2/line') || s.includes('/line/') || s.endsWith('/line')) return true
-    return /(?:^|[/:_-])line(?:$|[/:_-])/.test(s)
-  })
+function pushAccountToken(out, value, depth = 0) {
+  if (value == null || depth > 3) return
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    out.push(String(value).toLowerCase())
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) pushAccountToken(out, item, depth + 1)
+    return
+  }
+  if (typeof value === 'object') {
+    for (const key of ['id', 'type', 'provider', 'network', 'name', 'bridgeType', 'protocol']) {
+      if (key in value) pushAccountToken(out, value[key], depth + 1)
+    }
+  }
 }
 
-function looksLikeChatId(query) {
-  if (/^\d+$/.test(query)) return true
-  if (query.includes('!') || query.includes(':')) return true
-  // Opaque Beeper ids are usually long and without spaces
-  if (query.length >= 16 && !/\s/.test(query) && !/^[\u4e00-\u9fff]/.test(query)) return true
-  return false
+function accountIdentityTokens(account) {
+  const out = []
+  if (!account || typeof account !== 'object') return out
+  for (const key of [
+    'network',
+    'networkID',
+    'networkId',
+    'networkName',
+    'bridge',
+    'bridgeID',
+    'bridgeId',
+    'bridgeType',
+    'type',
+    'protocol',
+    'id',
+    'accountID',
+    'accountId',
+  ]) {
+    pushAccountToken(out, account[key])
+  }
+  return out
+}
+
+function tokenLooksLikeLine(s) {
+  if (s === 'line' || s === 'sh-line') return true
+  if (
+    s.startsWith('line:') ||
+    s.startsWith('line_') ||
+    s.startsWith('line-') ||
+    s.startsWith('line.')
+  ) {
+    return true
+  }
+  if (s.includes('bridgev2/line') || s.includes('/line/') || s.endsWith('/line')) return true
+  // Allow dotted ids like line.user; do not match arbitrary JSON (Caroline/online).
+  return /(?:^|[/:_.-])line(?:$|[/:_.-])/.test(s)
+}
+
+/** Match LINE by network/bridge/id tokens only — never full-JSON substring. */
+function looksLikeLine(account) {
+  return accountIdentityTokens(account).some(tokenLooksLikeLine)
 }
 
 function chatListFrom(payload) {
@@ -145,30 +169,29 @@ async function resolveChat(query) {
     return pickChat(listed, null)
   }
 
-  // Prefer direct chat fetch when query looks like an id (search endpoint is title/name oriented).
-  if (looksLikeChatId(query)) {
-    try {
-      const chat = await api(`/v1/chats/${encodeURIComponent(query)}`)
-      if (chat && typeof chat === 'object' && (chatIdOf(chat) || chat.title || chat.name)) {
-        return { list: [chat], match: chat }
-      }
-    } catch {
-      // fall through to list / search
+  // 1) Direct id fetch — only accept when returned id equals the query (avoids false hits).
+  try {
+    const chat = await api(`/v1/chats/${encodeURIComponent(query)}`)
+    const id = chat && typeof chat === 'object' ? String(chatIdOf(chat) || '') : ''
+    if (id && id === query) {
+      return { list: [chat], match: chat }
     }
+  } catch {
+    // 404 / not an id — continue
   }
 
-  let payload = null
-  if (!looksLikeChatId(query)) {
-    try {
-      payload = await api(`/v1/chats/search?query=${encodeURIComponent(query)}`)
-    } catch {
-      payload = null
-    }
+  // 2) Always try title/participant search (do not skip for ":" / long Latin names).
+  try {
+    const searched = await api(`/v1/chats/search?query=${encodeURIComponent(query)}`)
+    const fromSearch = pickChat(searched, query)
+    if (fromSearch.match || fromSearch.matches) return fromSearch
+  } catch {
+    // search unavailable — continue
   }
-  if (!payload) {
-    payload = await api('/v1/chats')
-  }
-  return pickChat(payload, query)
+
+  // 3) Local filter over chat list
+  const listed = await api('/v1/chats')
+  return pickChat(listed, query)
 }
 
 async function main() {

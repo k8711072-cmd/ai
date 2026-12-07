@@ -89,31 +89,59 @@ export function normalizeAccounts(
   return payload.accounts || payload.data || []
 }
 
-/** Match LINE by network/bridge/id fields only — never full-JSON substring (avoids "Caroline"/"online"). */
+function pushAccountToken(out: string[], value: unknown, depth = 0): void {
+  if (value == null || depth > 3) return
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    out.push(String(value).toLowerCase())
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) pushAccountToken(out, item, depth + 1)
+    return
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>
+    for (const key of ['id', 'type', 'provider', 'network', 'name', 'bridgeType', 'protocol']) {
+      if (key in obj) pushAccountToken(out, obj[key], depth + 1)
+    }
+  }
+}
+
+function tokenLooksLikeLine(s: string): boolean {
+  if (s === 'line' || s === 'sh-line') return true
+  if (
+    s.startsWith('line:') ||
+    s.startsWith('line_') ||
+    s.startsWith('line-') ||
+    s.startsWith('line.')
+  ) {
+    return true
+  }
+  if (s.includes('bridgev2/line') || s.includes('/line/') || s.endsWith('/line')) return true
+  return /(?:^|[/:_.-])line(?:$|[/:_.-])/.test(s)
+}
+
+/** Match LINE by network/bridge/id tokens only — never full-JSON substring (avoids "Caroline"/"online"). */
 export function isLineAccount(account: BeeperAccount): boolean {
-  const fields = [
-    account.network,
-    account.networkID,
-    account.networkId,
-    account.networkName,
-    account.bridge,
-    account.bridgeID,
-    account.bridgeId,
-    account.bridgeType,
-    account.type,
-    account.protocol,
-    account.id,
-    account.accountID,
-    account.accountId,
-  ]
-  return fields.some((v) => {
-    if (v == null) return false
-    const s = String(v).toLowerCase()
-    if (s === 'line' || s === 'sh-line') return true
-    if (s.startsWith('line:') || s.startsWith('line_') || s.startsWith('line-')) return true
-    if (s.includes('bridgev2/line') || s.includes('/line/') || s.endsWith('/line')) return true
-    return /(?:^|[/:_-])line(?:$|[/:_-])/.test(s)
-  })
+  const tokens: string[] = []
+  for (const key of [
+    'network',
+    'networkID',
+    'networkId',
+    'networkName',
+    'bridge',
+    'bridgeID',
+    'bridgeId',
+    'bridgeType',
+    'type',
+    'protocol',
+    'id',
+    'accountID',
+    'accountId',
+  ] as const) {
+    pushAccountToken(tokens, account[key])
+  }
+  return tokens.some(tokenLooksLikeLine)
 }
 
 export function hasLineAccount(accounts: BeeperAccount[]): boolean {
