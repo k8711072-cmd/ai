@@ -9,18 +9,30 @@ Even G2 + iPhone 14 Pro Max 查看／語音回覆**個人 LINE**，日常不依�
 | 階段 | 狀態 |
 |---|---|
 | Phase 0 免費架構調查 | **完成**（見 `docs/phase0-feasibility.md`） |
-| Phase 1 個人 LINE 收發驗證 | **待真機／帳號**（腳本就緒，見 `docs/phase1-verification.md`） |
+| Phase 1 個人 LINE 收發驗證 | **建置手冊就緒**；實帳待你完成 Beeper LINE + Always Free（見下方） |
 | Phase 2–6 | 未開始（Phase 1 通過後才推進） |
 
 **建議候選架構：** 方案 B′ — Beeper Free（1 個 LINE）雲端橋 + 免費雲端上的 Beeper Server（Client API）+ Even Hub 外掛本機語音。
 
 **已排除：** LINE Bot／Messaging API、Chesly Plus、付費 AI API、依賴家中電腦常開的 Desktop API 路徑、未經授權的個人帳號協定逆向。
 
+## 你現在要做（Phase 1）
+
+1. 讀 [`docs/phase1-host-setup.md`](docs/phase1-host-setup.md)（或把 [`docs/gpt-prompts.md`](docs/gpt-prompts.md) 短版貼給 GPT 逐步帶練）。  
+2. iPhone：Beeper Free 連結個人 LINE。  
+3. Oracle Always Free + 零計費防護（[`docs/zero-billing-guards.md`](docs/zero-billing-guards.md)）。  
+4. 主機裝 Beeper Server → HTTPS → 跑 `scripts/phase1-beeper-smoke.mjs`。  
+5. 用回報格式貼回（**不要**貼完整 token）。
+
+```bash
+bash scripts/zero-billing-preflight.sh
+```
+
 ## 目錄
 
-- `docs/` — Phase 0／1、架構、驗收、風險
+- `docs/` — Phase 0／1、主機建置、零計費、GPT 提示、架構、驗收
 - `hub-app/` — Even Hub 外掛骨架（沿用翻譯器顯示／收音模式，不含假聊天室）
-- `scripts/` — Phase 1 Beeper Client API 驗證腳本（真實 API，無 mock 成功路徑）
+- `scripts/` — Phase 1 真實 API 煙測、零計費 preflight
 - `phase1/` — 驗收紀錄範本
 
 ## 強制條件摘要
@@ -44,6 +56,9 @@ Even G2 + iPhone 14 Pro Max 查看／語音回覆**個人 LINE**，日常不依�
 ## 快速連結
 
 - [Phase 0 可行性](docs/phase0-feasibility.md)
+- [Phase 1 主機建置](docs/phase1-host-setup.md)
 - [Phase 1 驗證步驟](docs/phase1-verification.md)
+- [零計費防護](docs/zero-billing-guards.md)
+- [GPT 可複製提示](docs/gpt-prompts.md)
 - [架構決策](docs/architecture.md)
 - [驗收清單](docs/acceptance.md)

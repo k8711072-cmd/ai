@@ -10,8 +10,10 @@
 
 ## Phase 1（真實帳號）
 
-- [ ] Beeper Free + LINE 副裝置連結  
-- [ ] Beeper Server 在 NT$0 常駐主機  
+- [x] 主機建置手冊 + 零計費防護 + preflight 腳本  
+- [ ] Beeper Free + LINE 副裝置連結（本人）  
+- [ ] Beeper Server 在 NT$0 常駐主機（本人）  
+- [ ] `zero-billing-preflight.sh` + Console 預算告警  
 - [ ] 腳本讀到真實訊息  
 - [ ] 確認後送出指定文字  
 - [ ] 收件端確認個人帳號發送  

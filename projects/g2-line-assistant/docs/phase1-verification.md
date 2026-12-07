@@ -5,6 +5,8 @@
 
 ## 前置（需本人操作）
 
+逐步圖文級說明見 **[`phase1-host-setup.md`](phase1-host-setup.md)**；零計費見 **[`zero-billing-guards.md`](zero-billing-guards.md)**。
+
 1. 安裝 **Beeper**（iOS 即可）並註冊 **Beeper Free**（勿開 Plus）。  
 2. 依 [LINE Getting Started](https://help.beeper.com/chat-networks/line-getting-started-guide)：手機 LINE 開啟 Allow login → Beeper 新增 LINE（QR 建議）。  
 3. 同意並建立 **Oracle Always Free**（或經核准的同等 NT$0 常駐主機）：  
@@ -18,7 +20,8 @@
    beeper targets enable server
    ```
 5. 確認 `beeper accounts list`（或 API `GET /v1/accounts`）可見 **line**。  
-6. 以 TLS 反代暴露 API（僅自己可連；強密碼／token）。記錄 `BASE_URL`。
+6. 以 TLS 反代暴露 API（僅自己可連；強密碼／token）。記錄 `BASE_URL`。  
+7. 跑 `bash scripts/zero-billing-preflight.sh`（本機宣告檢查）。
 
 ## 本機腳本（開發機／雲端代理，無 mock）
 
@@ -63,4 +66,4 @@ node scripts/phase1-beeper-smoke.mjs --send
 ## 阻斷狀態（2026-12-07）
 
 雲端代理環境**沒有**使用者的 Beeper token、LINE 授權與 Always Free 主機。  
-因此 Phase 1 **腳本已就緒、實帳驗證未執行**。完成前置後把 `BASE_URL` 與唯讀測試結果貼回即可續跑（仍勿貼完整 token）。
+因此 Phase 1 **建置手冊與腳本已就緒、實帳驗證未執行**。完成前置後用 `phase1-host-setup.md` 第 6 節回報格式貼回（仍勿貼完整 token）。
