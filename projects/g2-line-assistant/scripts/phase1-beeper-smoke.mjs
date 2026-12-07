@@ -149,15 +149,27 @@ function chatIdOf(chat) {
   return chatIdsOf(chat)[0]
 }
 
+function peopleListFrom(value) {
+  if (Array.isArray(value)) return value
+  if (value && typeof value === 'object') {
+    if (Array.isArray(value.items)) return value.items
+    if (Array.isArray(value.data)) return value.data
+    if (Array.isArray(value.participants)) return value.participants
+  }
+  return []
+}
+
 function chatMatchBlob(chat) {
   const parts = [chat?.title, chat?.name, chat?.displayName]
-  const people = chat?.participants || chat?.members || chat?.people || []
-  if (Array.isArray(people)) {
-    for (const p of people) {
-      if (typeof p === 'string' || typeof p === 'number') parts.push(p)
-      else if (p && typeof p === 'object') {
-        parts.push(p.name, p.displayName, p.fullName, p.id)
-      }
+  const people = [
+    ...peopleListFrom(chat?.participants),
+    ...peopleListFrom(chat?.members),
+    ...peopleListFrom(chat?.people),
+  ]
+  for (const p of people) {
+    if (typeof p === 'string' || typeof p === 'number') parts.push(p)
+    else if (p && typeof p === 'object') {
+      parts.push(p.name, p.displayName, p.fullName, p.id)
     }
   }
   return parts
