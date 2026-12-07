@@ -75,15 +75,55 @@ async function api(path, { method = 'GET', body } = {}) {
   return data
 }
 
+/** Match LINE by network/bridge/id fields only — never full-JSON substring. */
 function looksLikeLine(account) {
-  const blob = JSON.stringify(account).toLowerCase()
-  return blob.includes('line')
+  if (!account || typeof account !== 'object') return false
+  const fields = [
+    account.network,
+    account.networkID,
+    account.networkId,
+    account.networkName,
+    account.bridge,
+    account.bridgeID,
+    account.bridgeId,
+    account.bridgeType,
+    account.type,
+    account.protocol,
+    account.id,
+    account.accountID,
+    account.accountId,
+  ]
+  return fields.some((v) => {
+    if (v == null) return false
+    const s = String(v).toLowerCase()
+    if (s === 'line' || s === 'sh-line') return true
+    if (s.startsWith('line:') || s.startsWith('line_') || s.startsWith('line-')) return true
+    if (s.includes('bridgev2/line') || s.includes('/line/') || s.endsWith('/line')) return true
+    return /(?:^|[/:_-])line(?:$|[/:_-])/.test(s)
+  })
+}
+
+function looksLikeChatId(query) {
+  if (/^\d+$/.test(query)) return true
+  if (query.includes('!') || query.includes(':')) return true
+  // Opaque Beeper ids are usually long and without spaces
+  if (query.length >= 16 && !/\s/.test(query) && !/^[\u4e00-\u9fff]/.test(query)) return true
+  return false
+}
+
+function chatListFrom(payload) {
+  return Array.isArray(payload) ? payload : payload?.items || payload?.data || payload?.chats || []
 }
 
 function pickChat(chats, query) {
-  const list = Array.isArray(chats) ? chats : chats?.items || chats?.data || []
+  const list = chatListFrom(chats)
   if (!query) return { list, match: null }
-  const exact = list.find((c) => String(c.id) === query || String(c.chatID) === query)
+  const exact = list.find(
+    (c) =>
+      String(c.id) === query ||
+      String(c.chatID) === query ||
+      String(c.chatId) === query,
+  )
   if (exact) return { list, match: exact }
   const q = query.toLowerCase()
   const matches = list.filter((c) => {
@@ -97,6 +137,38 @@ function pickChat(chats, query) {
 
 function chatIdOf(chat) {
   return chat?.id || chat?.chatID || chat?.chatId
+}
+
+async function resolveChat(query) {
+  if (!query) {
+    const listed = await api('/v1/chats')
+    return pickChat(listed, null)
+  }
+
+  // Prefer direct chat fetch when query looks like an id (search endpoint is title/name oriented).
+  if (looksLikeChatId(query)) {
+    try {
+      const chat = await api(`/v1/chats/${encodeURIComponent(query)}`)
+      if (chat && typeof chat === 'object' && (chatIdOf(chat) || chat.title || chat.name)) {
+        return { list: [chat], match: chat }
+      }
+    } catch {
+      // fall through to list / search
+    }
+  }
+
+  let payload = null
+  if (!looksLikeChatId(query)) {
+    try {
+      payload = await api(`/v1/chats/search?query=${encodeURIComponent(query)}`)
+    } catch {
+      payload = null
+    }
+  }
+  if (!payload) {
+    payload = await api('/v1/chats')
+  }
+  return pickChat(payload, query)
 }
 
 async function main() {
@@ -143,34 +215,22 @@ async function main() {
   }
   report.steps.push({ step: 'line-account', ok: true, count: lineAccounts.length })
 
-  let chatsPayload
+  let picked
   try {
-    // Prefer search when query present; else list.
-    if (chatQuery) {
-      const q = encodeURIComponent(chatQuery)
-      try {
-        chatsPayload = await api(`/v1/chats/search?query=${q}`)
-      } catch {
-        chatsPayload = await api('/v1/chats')
-      }
-    } else {
-      chatsPayload = await api('/v1/chats')
-    }
+    picked = await resolveChat(chatQuery)
+    report.steps.push({
+      step: 'chats',
+      ok: !picked.error,
+      total: picked.list.length,
+      matchId: picked.match ? chatIdOf(picked.match) : null,
+      matchTitle: picked.match?.title || picked.match?.name || null,
+      error: picked.error || null,
+      ambiguous: picked.matches?.map((c) => ({ id: chatIdOf(c), title: c.title || c.name })) || undefined,
+    })
   } catch (e) {
     report.steps.push({ step: 'chats', ok: false, error: String(e.message), detail: e.detail })
     fail(report, 'GET chats failed')
   }
-
-  const picked = pickChat(chatsPayload, chatQuery)
-  report.steps.push({
-    step: 'chats',
-    ok: !picked.error,
-    total: picked.list.length,
-    matchId: picked.match ? chatIdOf(picked.match) : null,
-    matchTitle: picked.match?.title || picked.match?.name || null,
-    error: picked.error || null,
-    ambiguous: picked.matches?.map((c) => ({ id: chatIdOf(c), title: c.title || c.name })) || undefined,
-  })
   if (picked.error) fail(report, picked.error)
 
   if (!picked.match) {
@@ -224,7 +284,6 @@ async function main() {
   const idempotencyKey = `phase1-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   let sent
   try {
-    // Body shape follows Desktop API "send message"; fields may evolve — surface server errors raw.
     sent = await api(`/v1/chats/${cid}/messages`, {
       method: 'POST',
       body: {
@@ -236,7 +295,7 @@ async function main() {
       step: 'send',
       ok: true,
       idempotencyKey,
-      result: summarizeMessage(sent) || sent,
+      result: summarizeSendResult(sent),
     })
   } catch (e) {
     report.steps.push({
@@ -263,11 +322,34 @@ async function main() {
 function summarizeMessage(m) {
   if (!m || typeof m !== 'object') return m
   return {
-    id: m.id || m.messageID || m.messageId || null,
+    id:
+      m.id ||
+      m.messageID ||
+      m.messageId ||
+      m.pendingMessageID ||
+      m.pendingMessageId ||
+      null,
+    chatID: m.chatID || m.chatId || null,
     text: m.text || m.body || m.content?.text || null,
     sender: m.senderName || m.sender || m.author || null,
     timestamp: m.timestamp || m.createdAt || m.date || null,
   }
+}
+
+function summarizeSendResult(sent) {
+  const summary = summarizeMessage(sent)
+  if (summary && typeof summary === 'object' && (summary.id || summary.chatID || summary.text)) {
+    return summary
+  }
+  if (sent && typeof sent === 'object') {
+    return {
+      id: null,
+      chatID: sent.chatID || sent.chatId || null,
+      pendingMessageID: sent.pendingMessageID || sent.pendingMessageId || null,
+      rawKeys: Object.keys(sent),
+    }
+  }
+  return sent
 }
 
 function writeReport(report) {

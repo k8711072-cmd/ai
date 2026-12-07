@@ -89,6 +89,33 @@ export function normalizeAccounts(
   return payload.accounts || payload.data || []
 }
 
+/** Match LINE by network/bridge/id fields only — never full-JSON substring (avoids "Caroline"/"online"). */
+export function isLineAccount(account: BeeperAccount): boolean {
+  const fields = [
+    account.network,
+    account.networkID,
+    account.networkId,
+    account.networkName,
+    account.bridge,
+    account.bridgeID,
+    account.bridgeId,
+    account.bridgeType,
+    account.type,
+    account.protocol,
+    account.id,
+    account.accountID,
+    account.accountId,
+  ]
+  return fields.some((v) => {
+    if (v == null) return false
+    const s = String(v).toLowerCase()
+    if (s === 'line' || s === 'sh-line') return true
+    if (s.startsWith('line:') || s.startsWith('line_') || s.startsWith('line-')) return true
+    if (s.includes('bridgev2/line') || s.includes('/line/') || s.endsWith('/line')) return true
+    return /(?:^|[/:_-])line(?:$|[/:_-])/.test(s)
+  })
+}
+
 export function hasLineAccount(accounts: BeeperAccount[]): boolean {
-  return accounts.some((a) => JSON.stringify(a).toLowerCase().includes('line'))
+  return accounts.some(isLineAccount)
 }

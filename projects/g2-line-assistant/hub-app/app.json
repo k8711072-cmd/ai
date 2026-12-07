@@ -12,13 +12,15 @@
     },
     {
       "name": "network",
-      "desc": "Reach the user's free Beeper Server Client API over HTTPS.",
+      "desc": "Reach the user's free Beeper Server Client API over HTTPS. Add your real Server origin with: node scripts/add-beeper-whitelist.mjs https://your-host",
       "whitelist": [
-        "https://127.0.0.1",
         "http://127.0.0.1:23373",
         "http://localhost:23373"
       ]
     }
   ],
-  "supported_languages": ["zh", "en"]
+  "supported_languages": [
+    "zh",
+    "en"
+  ]
 }

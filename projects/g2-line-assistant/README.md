@@ -22,7 +22,9 @@ Even G2 + iPhone 14 Pro Max 查看／語音回覆**個人 LINE**，日常不依�
 2. iPhone：Beeper Free 連結個人 LINE。  
 3. Oracle Always Free + 零計費防護（[`docs/zero-billing-guards.md`](docs/zero-billing-guards.md)）。  
 4. 主機裝 Beeper Server → HTTPS → 跑 `scripts/phase1-beeper-smoke.mjs`。  
-5. 用回報格式貼回（**不要**貼完整 token）。
+5. Hub 打包前把 Server origin 寫進 whitelist：  
+   `cd hub-app && node scripts/add-beeper-whitelist.mjs https://你的主機`  
+6. 用回報格式貼回（**不要**貼完整 token）。
 
 ```bash
 bash scripts/zero-billing-preflight.sh

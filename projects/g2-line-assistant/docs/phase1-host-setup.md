@@ -120,13 +120,20 @@ Server 預設 `http://127.0.0.1:23373`。不要把未加密 API 裸掛公網。
 ```bash
 export BEEPER_BASE_URL="https://你的網域"
 export BEEPER_ACCESS_TOKEN="..."
-export PHASE1_CHAT_QUERY="測試好友名稱"
+export PHASE1_CHAT_QUERY="測試好友名稱"   # 或精確 chat id（數字／含 : 的 id 會走 GET /v1/chats/{id}）
 export PHASE1_SEND_TEXT="G2-LINE-ASSISTANT Phase1 $(date -u +%Y%m%dT%H%M%SZ)"
 
 cd projects/g2-line-assistant
 node scripts/phase1-beeper-smoke.mjs --dry-run
 # 人工確認後
 node scripts/phase1-beeper-smoke.mjs --send
+```
+
+Even Hub 外掛若要從眼鏡探測雲端 API，打包前必須把 **完整 origin** 加入 whitelist（`127.0.0.1` 是手機自己，不是雲端）：
+
+```bash
+cd hub-app
+node scripts/add-beeper-whitelist.mjs https://你的網域
 ```
 
 收件端用 LINE App 確認發送者是**你的個人帳號**。  
