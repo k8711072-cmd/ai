@@ -1,0 +1,26 @@
+{
+  "package_id": "com.personal.g2lineassistant",
+  "name": "G2 LINE Assistant",
+  "version": "0.1.0",
+  "edition": "202601",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "g2-microphone",
+      "desc": "Capture glasses microphone for Mandarin reply transcription on device."
+    },
+    {
+      "name": "network",
+      "desc": "Reach the user's free Beeper Server Client API over HTTPS. Add your real Server origin with: node scripts/add-beeper-whitelist.mjs https://your-host",
+      "whitelist": [
+        "http://127.0.0.1:23373",
+        "http://localhost:23373"
+      ]
+    }
+  ],
+  "supported_languages": [
+    "zh",
+    "en"
+  ]
+}

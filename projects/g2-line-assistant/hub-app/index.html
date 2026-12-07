@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>G2 LINE Assistant</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: "IBM Plex Sans", "Noto Sans TC", sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        background: #0f1419;
+        color: #e7ecf1;
+      }
+      h1 {
+        font-size: 1.25rem;
+        font-weight: 600;
+        margin: 0 0 8px;
+      }
+      .hint {
+        font-size: 12px;
+        opacity: 0.7;
+        margin: 0 0 16px;
+        line-height: 1.4;
+      }
+      label {
+        display: block;
+        margin: 12px 0 4px;
+        font-size: 14px;
+        opacity: 0.85;
+      }
+      input,
+      button {
+        font: inherit;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid #3a4550;
+        background: #1a222b;
+        color: #fff;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 12px;
+        background: #c8f542;
+        color: #111;
+        border: none;
+        font-weight: 600;
+      }
+      #probeBtn {
+        background: #2a3540;
+        color: #e7ecf1;
+      }
+      #status {
+        margin-top: 16px;
+        white-space: pre-wrap;
+        line-height: 1.4;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>G2 LINE Assistant</h1>
+    <p class="hint">
+      Phase 0/1：只連真實 Beeper Server。不提供假聊天室。Token 只存在本機，請勿截圖外流。
+    </p>
+    <label for="baseUrl">Beeper Server Base URL</label>
+    <input id="baseUrl" placeholder="https://your-free-host" autocomplete="off" />
+    <label for="accessToken">Access Token</label>
+    <input id="accessToken" type="password" placeholder="Bearer token" autocomplete="off" />
+    <button id="saveBtn" type="button">儲存並探測</button>
+    <button id="probeBtn" type="button">重新探測</button>
+    <div id="status">啟動中…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
