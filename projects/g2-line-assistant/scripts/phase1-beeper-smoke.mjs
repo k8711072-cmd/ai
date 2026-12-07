@@ -149,24 +149,35 @@ function chatIdOf(chat) {
   return chatIdsOf(chat)[0]
 }
 
-function pickChat(chats, query, { allowSingleHit = false } = {}) {
+function chatMatchBlob(chat) {
+  const parts = [chat?.title, chat?.name, chat?.displayName]
+  const people = chat?.participants || chat?.members || chat?.people || []
+  if (Array.isArray(people)) {
+    for (const p of people) {
+      if (typeof p === 'string' || typeof p === 'number') parts.push(p)
+      else if (p && typeof p === 'object') {
+        parts.push(p.name, p.displayName, p.fullName, p.id)
+      }
+    }
+  }
+  return parts
+    .filter((v) => v != null && String(v).length > 0)
+    .map((v) => String(v).toLowerCase())
+    .join('\n')
+}
+
+function pickChat(chats, query) {
   const list = chatListFrom(chats)
   if (!query) return { list, match: null }
   const exact = list.find((c) => chatIdsOf(c).includes(query))
   if (exact) return { list, match: exact }
   const q = query.toLowerCase()
-  const matches = list.filter((c) => {
-    const title = String(c.title || c.name || c.displayName || '')
-    return title.toLowerCase().includes(q)
-  })
+  const matches = list.filter((c) => chatMatchBlob(c).includes(q))
   if (matches.length === 1) return { list, match: matches[0] }
   if (matches.length > 1) {
     return { list, match: null, error: `ambiguous chat query (${matches.length} matches)`, matches }
   }
-  // Search may match participants while title omits the query — only then accept a sole hit.
-  if (allowSingleHit && list.length === 1 && chatIdOf(list[0])) {
-    return { list, match: list[0] }
-  }
+  // Never accept a sole search row just because the API returned one hit.
   return { list, match: null, error: 'no chat matched PHASE1_CHAT_QUERY' }
 }
 
@@ -196,12 +207,12 @@ async function resolveChat(query) {
   }
 
   if (searchList && searchList.length > 0) {
-    const fromSearch = pickChat(searchList, query, { allowSingleHit: true })
+    const fromSearch = pickChat(searchList, query)
     if (fromSearch.match || fromSearch.matches) return fromSearch
     return {
       list: searchList,
       match: null,
-      error: `search returned ${searchList.length} hit(s) but none uniquely matched PHASE1_CHAT_QUERY`,
+      error: `search returned ${searchList.length} hit(s) but none uniquely matched id/title/participants for PHASE1_CHAT_QUERY`,
       matches: searchList.slice(0, 10),
     }
   }
