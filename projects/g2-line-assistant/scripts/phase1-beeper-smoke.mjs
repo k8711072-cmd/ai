@@ -139,15 +139,20 @@ function chatListFrom(payload) {
   return Array.isArray(payload) ? payload : payload?.items || payload?.data || payload?.chats || []
 }
 
-function pickChat(chats, query) {
+function chatIdsOf(chat) {
+  return [chat?.id, chat?.chatID, chat?.chatId, chat?.localChatID, chat?.localChatId]
+    .filter((v) => v != null && String(v).length > 0)
+    .map(String)
+}
+
+function chatIdOf(chat) {
+  return chatIdsOf(chat)[0]
+}
+
+function pickChat(chats, query, { allowSingleHit = false } = {}) {
   const list = chatListFrom(chats)
   if (!query) return { list, match: null }
-  const exact = list.find(
-    (c) =>
-      String(c.id) === query ||
-      String(c.chatID) === query ||
-      String(c.chatId) === query,
-  )
+  const exact = list.find((c) => chatIdsOf(c).includes(query))
   if (exact) return { list, match: exact }
   const q = query.toLowerCase()
   const matches = list.filter((c) => {
@@ -155,12 +160,14 @@ function pickChat(chats, query) {
     return title.toLowerCase().includes(q)
   })
   if (matches.length === 1) return { list, match: matches[0] }
-  if (matches.length === 0) return { list, match: null, error: 'no chat matched PHASE1_CHAT_QUERY' }
-  return { list, match: null, error: `ambiguous chat query (${matches.length} matches)`, matches }
-}
-
-function chatIdOf(chat) {
-  return chat?.id || chat?.chatID || chat?.chatId
+  if (matches.length > 1) {
+    return { list, match: null, error: `ambiguous chat query (${matches.length} matches)`, matches }
+  }
+  // Search may match participants while title omits the query — only then accept a sole hit.
+  if (allowSingleHit && list.length === 1 && chatIdOf(list[0])) {
+    return { list, match: list[0] }
+  }
+  return { list, match: null, error: 'no chat matched PHASE1_CHAT_QUERY' }
 }
 
 async function resolveChat(query) {
@@ -169,27 +176,37 @@ async function resolveChat(query) {
     return pickChat(listed, null)
   }
 
-  // 1) Direct id fetch — only accept when returned id equals the query (avoids false hits).
+  // 1) Direct fetch by local or canonical id. Beeper may return a different canonical id.
   try {
     const chat = await api(`/v1/chats/${encodeURIComponent(query)}`)
-    const id = chat && typeof chat === 'object' ? String(chatIdOf(chat) || '') : ''
-    if (id && id === query) {
+    if (chat && typeof chat === 'object' && chatIdOf(chat)) {
       return { list: [chat], match: chat }
     }
   } catch {
     // 404 / not an id — continue
   }
 
-  // 2) Always try title/participant search (do not skip for ":" / long Latin names).
+  // 2) Title/participant search. If search returns hits, never fall through to a looser inbox match.
+  let searchList = null
   try {
     const searched = await api(`/v1/chats/search?query=${encodeURIComponent(query)}`)
-    const fromSearch = pickChat(searched, query)
-    if (fromSearch.match || fromSearch.matches) return fromSearch
+    searchList = chatListFrom(searched)
   } catch {
-    // search unavailable — continue
+    searchList = null
   }
 
-  // 3) Local filter over chat list
+  if (searchList && searchList.length > 0) {
+    const fromSearch = pickChat(searchList, query, { allowSingleHit: true })
+    if (fromSearch.match || fromSearch.matches) return fromSearch
+    return {
+      list: searchList,
+      match: null,
+      error: `search returned ${searchList.length} hit(s) but none uniquely matched PHASE1_CHAT_QUERY`,
+      matches: searchList.slice(0, 10),
+    }
+  }
+
+  // 3) Inbox list only when search was empty/unavailable
   const listed = await api('/v1/chats')
   return pickChat(listed, query)
 }
