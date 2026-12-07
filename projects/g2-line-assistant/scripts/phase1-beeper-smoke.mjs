@@ -1,0 +1,293 @@
+#!/usr/bin/env node
+/**
+ * Phase 1 Beeper Client API smoke — real HTTP only.
+ * No mock chats. Exits non-zero when credentials or LINE account are missing.
+ *
+ * Usage:
+ *   BEEPER_BASE_URL=https://host BEEPER_ACCESS_TOKEN=... \
+ *     node scripts/phase1-beeper-smoke.mjs --dry-run
+ *   ... node scripts/phase1-beeper-smoke.mjs --send
+ */
+
+import { writeFileSync, mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const root = join(__dirname, '..')
+
+function usage(code = 1) {
+  console.error(`Usage: phase1-beeper-smoke.mjs --dry-run | --send
+Env:
+  BEEPER_BASE_URL       Beeper Server base URL (required)
+  BEEPER_ACCESS_TOKEN   Bearer token (required)
+  PHASE1_CHAT_QUERY     chat title substring or chat id (required for --send; optional dry-run)
+  PHASE1_SEND_TEXT      text to send on --send (required for --send)`)
+  process.exit(code)
+}
+
+const args = new Set(process.argv.slice(2))
+if (args.has('-h') || args.has('--help') || args.size === 0) usage(args.size === 0 ? 1 : 0)
+const dryRun = args.has('--dry-run')
+const doSend = args.has('--send')
+if (dryRun === doSend) {
+  console.error('Specify exactly one of --dry-run or --send')
+  usage(1)
+}
+
+const base = (process.env.BEEPER_BASE_URL || '').replace(/\/$/, '')
+const token = process.env.BEEPER_ACCESS_TOKEN || ''
+const chatQuery = (process.env.PHASE1_CHAT_QUERY || '').trim()
+const sendText = (process.env.PHASE1_SEND_TEXT || '').trim()
+
+if (!base || !token) {
+  console.error('FAIL: BEEPER_BASE_URL and BEEPER_ACCESS_TOKEN are required. Refusing mock mode.')
+  process.exit(2)
+}
+if (doSend && (!chatQuery || !sendText)) {
+  console.error('FAIL: --send requires PHASE1_CHAT_QUERY and PHASE1_SEND_TEXT')
+  process.exit(2)
+}
+
+async function api(path, { method = 'GET', body } = {}) {
+  const url = `${base}${path}`
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const text = await res.text()
+  let data
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = { raw: text }
+  }
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status} ${method} ${path}`)
+    err.detail = data
+    throw err
+  }
+  return data
+}
+
+function looksLikeLine(account) {
+  const blob = JSON.stringify(account).toLowerCase()
+  return blob.includes('line')
+}
+
+function pickChat(chats, query) {
+  const list = Array.isArray(chats) ? chats : chats?.items || chats?.data || []
+  if (!query) return { list, match: null }
+  const exact = list.find((c) => String(c.id) === query || String(c.chatID) === query)
+  if (exact) return { list, match: exact }
+  const q = query.toLowerCase()
+  const matches = list.filter((c) => {
+    const title = String(c.title || c.name || c.displayName || '')
+    return title.toLowerCase().includes(q)
+  })
+  if (matches.length === 1) return { list, match: matches[0] }
+  if (matches.length === 0) return { list, match: null, error: 'no chat matched PHASE1_CHAT_QUERY' }
+  return { list, match: null, error: `ambiguous chat query (${matches.length} matches)`, matches }
+}
+
+function chatIdOf(chat) {
+  return chat?.id || chat?.chatID || chat?.chatId
+}
+
+async function main() {
+  const report = {
+    at: new Date().toISOString(),
+    mode: dryRun ? 'dry-run' : 'send',
+    baseUrlHost: (() => {
+      try {
+        return new URL(base).host
+      } catch {
+        return '(invalid BASE_URL)'
+      }
+    })(),
+    steps: [],
+  }
+
+  let info
+  try {
+    info = await api('/v1/info')
+    report.steps.push({ step: 'info', ok: true, sample: info })
+  } catch (e) {
+    report.steps.push({ step: 'info', ok: false, error: String(e.message), detail: e.detail })
+    fail(report, 'Cannot reach Beeper Server /v1/info')
+  }
+
+  let accounts
+  try {
+    accounts = await api('/v1/accounts')
+    report.steps.push({ step: 'accounts', ok: true, accounts })
+  } catch (e) {
+    report.steps.push({ step: 'accounts', ok: false, error: String(e.message), detail: e.detail })
+    fail(report, 'GET /v1/accounts failed')
+  }
+
+  const accountList = Array.isArray(accounts) ? accounts : accounts?.accounts || accounts?.data || []
+  const lineAccounts = accountList.filter(looksLikeLine)
+  if (lineAccounts.length === 0) {
+    report.steps.push({
+      step: 'line-account',
+      ok: false,
+      error: 'No LINE account on this Beeper Server. Connect LINE in Beeper Free first.',
+    })
+    fail(report, 'LINE account missing')
+  }
+  report.steps.push({ step: 'line-account', ok: true, count: lineAccounts.length })
+
+  let chatsPayload
+  try {
+    // Prefer search when query present; else list.
+    if (chatQuery) {
+      const q = encodeURIComponent(chatQuery)
+      try {
+        chatsPayload = await api(`/v1/chats/search?query=${q}`)
+      } catch {
+        chatsPayload = await api('/v1/chats')
+      }
+    } else {
+      chatsPayload = await api('/v1/chats')
+    }
+  } catch (e) {
+    report.steps.push({ step: 'chats', ok: false, error: String(e.message), detail: e.detail })
+    fail(report, 'GET chats failed')
+  }
+
+  const picked = pickChat(chatsPayload, chatQuery)
+  report.steps.push({
+    step: 'chats',
+    ok: !picked.error,
+    total: picked.list.length,
+    matchId: picked.match ? chatIdOf(picked.match) : null,
+    matchTitle: picked.match?.title || picked.match?.name || null,
+    error: picked.error || null,
+    ambiguous: picked.matches?.map((c) => ({ id: chatIdOf(c), title: c.title || c.name })) || undefined,
+  })
+  if (picked.error) fail(report, picked.error)
+
+  if (!picked.match) {
+    report.steps.push({
+      step: 'read-messages',
+      ok: true,
+      skipped: true,
+      note: 'No PHASE1_CHAT_QUERY — listed chats only. Re-run with query to read/send.',
+      chatSample: picked.list.slice(0, 10).map((c) => ({
+        id: chatIdOf(c),
+        title: c.title || c.name || null,
+      })),
+    })
+    writeReport(report)
+    console.log(JSON.stringify(report, null, 2))
+    console.log('OK dry-run (accounts + chat list). Set PHASE1_CHAT_QUERY to read a room.')
+    return
+  }
+
+  const cid = encodeURIComponent(String(chatIdOf(picked.match)))
+  let messages
+  try {
+    messages = await api(`/v1/chats/${cid}/messages`)
+    const list = Array.isArray(messages) ? messages : messages?.messages || messages?.items || messages?.data || []
+    report.steps.push({
+      step: 'read-messages',
+      ok: true,
+      count: list.length,
+      latest: list.slice(0, 3).map(summarizeMessage),
+    })
+    if (list.length === 0) {
+      report.steps.push({
+        step: 'read-messages-nonempty',
+        ok: false,
+        error: 'Chat opened but message list empty — send a real LINE message into this room, then retry.',
+      })
+      fail(report, 'No messages to prove live sync')
+    }
+  } catch (e) {
+    report.steps.push({ step: 'read-messages', ok: false, error: String(e.message), detail: e.detail })
+    fail(report, 'GET messages failed')
+  }
+
+  if (dryRun) {
+    writeReport(report)
+    console.log(JSON.stringify(report, null, 2))
+    console.log('OK dry-run. Review latest messages, then run --send with PHASE1_SEND_TEXT.')
+    return
+  }
+
+  const idempotencyKey = `phase1-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  let sent
+  try {
+    // Body shape follows Desktop API "send message"; fields may evolve — surface server errors raw.
+    sent = await api(`/v1/chats/${cid}/messages`, {
+      method: 'POST',
+      body: {
+        text: sendText,
+        idempotencyKey,
+      },
+    })
+    report.steps.push({
+      step: 'send',
+      ok: true,
+      idempotencyKey,
+      result: summarizeMessage(sent) || sent,
+    })
+  } catch (e) {
+    report.steps.push({
+      step: 'send',
+      ok: false,
+      idempotencyKey,
+      error: String(e.message),
+      detail: e.detail,
+    })
+    fail(report, 'POST message failed')
+  }
+
+  report.humanFollowUp = [
+    'Ask the recipient to confirm the sender is your personal LINE account (not a bot/OA).',
+    'Paste confirmation into phase1/RESULT.md — do not paste access tokens.',
+    'Repeat dry-run with home PC offline and iPhone on cellular.',
+  ]
+
+  writeReport(report)
+  console.log(JSON.stringify(report, null, 2))
+  console.log('OK send API accepted. Awaiting human recipient confirmation.')
+}
+
+function summarizeMessage(m) {
+  if (!m || typeof m !== 'object') return m
+  return {
+    id: m.id || m.messageID || m.messageId || null,
+    text: m.text || m.body || m.content?.text || null,
+    sender: m.senderName || m.sender || m.author || null,
+    timestamp: m.timestamp || m.createdAt || m.date || null,
+  }
+}
+
+function writeReport(report) {
+  const dir = join(root, 'phase1')
+  mkdirSync(dir, { recursive: true })
+  const out = join(dir, 'last-run.json')
+  writeFileSync(out, JSON.stringify(report, null, 2))
+  console.error(`Wrote ${out}`)
+}
+
+function fail(report, reason) {
+  report.ok = false
+  report.failedReason = reason
+  writeReport(report)
+  console.error(JSON.stringify(report, null, 2))
+  console.error(`FAIL: ${reason}`)
+  process.exit(1)
+}
+
+main().catch((e) => {
+  console.error(e)
+  process.exit(1)
+})
